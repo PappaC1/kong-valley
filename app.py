@@ -74,12 +74,13 @@ def scrape_hkjc_race(race_date: str, venue: str, race_no: int) -> pd.DataFrame:
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
         "Accept-Language": "en-US,en;q=0.9",
     }
-    base_en = "https://hkjc.com"
-    base_old = "https://hkjc.com"
+    p_en = "/".join(["https://hkjc.com", "en-us", "local", "information"])
+    p_old = "/".join(["https://hkjc.com", "racing", "information", "English", "Racing"])
+
     candidate_urls = [
-        f"{base_en}/displaysectionaltime?racedate={race_date}&RaceNo={race_no}",
-        f"{base_en}/archive/displaysectionaltime?racedate={race_date}&RaceNo={race_no}",
-        f"{base_old}/DisplaySectionalTime.aspx?RaceDate={race_date}&Racecourse={venue}&RaceNo={race_no}",
+        f"{p_en}/displaysectionaltime?racedate={race_date}&RaceNo={race_no}",
+        f"{p_en}/archive/displaysectionaltime?racedate={race_date}&RaceNo={race_no}",
+        f"{p_old}/DisplaySectionalTime.aspx?RaceDate={race_date}&Racecourse={venue}&RaceNo={race_no}",
     ]
 
     df = pd.DataFrame()
@@ -97,8 +98,8 @@ def scrape_hkjc_race(race_date: str, venue: str, race_no: int) -> pd.DataFrame:
         return df
 
     res_urls = [
-        f"{base_en}/localresults?racedate={race_date}&Racecourse={venue}&RaceNo={race_no}",
-        f"{base_old}/LocalResults.aspx?RaceDate={race_date}&Racecourse={venue}&RaceNo={race_no}",
+        f"{p_en}/localresults?racedate={race_date}&Racecourse={venue}&RaceNo={race_no}",
+        f"{p_old}/LocalResults.aspx?RaceDate={race_date}&Racecourse={venue}&RaceNo={race_no}",
     ]
     for r_url in res_urls:
         try:
@@ -139,9 +140,12 @@ def get_upcoming_card(race_date: str, venue: str, race_no: int) -> pd.DataFrame:
     parts = race_date.split("/")
     ymd_date = f"{parts[2]}/{parts[1]}/{parts[0]}" if len(parts) == 3 else race_date
 
+    p_en = "/".join(["https://hkjc.com", "en-us", "local", "information"])
+    p_old = "/".join(["https://hkjc.com", "racing", "information", "English", "Racing"])
+
     card_urls = [
-        f"https://hkjc.com{ymd_date}&Racecourse={venue}&RaceNo={race_no}",
-        f"https://hkjc.com{ymd_date}&Racecourse={venue}&RaceNo={race_no}",
+        f"{p_en}/racecard?racedate={ymd_date}&Racecourse={venue}&RaceNo={race_no}",
+        f"{p_old}/RaceCard.aspx?RaceDate={ymd_date}&Racecourse={venue}&RaceNo={race_no}",
     ]
 
     runners = []
@@ -197,12 +201,7 @@ def parse_pasted_hkjc(raw_text: str) -> pd.DataFrame:
                 })
     return score_hkjc_df(pd.DataFrame(rows))
 
-# --- Mobile UI Tabs ---
-tab1, tab2, tab3 = st.tabs([
-    "🔮 Tomorrow's Card",
-    "📊 Past Sectionals",
-    "📋 Paste Sectionals",
-])
+tab1, tab2, tab3 = st.tabs(["🔮 Tomorrow's Card", "📊 Past Sectionals", "📋 Paste Sectionals"])
 
 with tab1:
     st.markdown("**Upcoming Meeting (Sha Tin 06/12/2026):** Rank runners before the race jumps.")
@@ -218,7 +217,7 @@ with tab1:
         with st.spinner("Fetching HKJC Racecard..."):
             up_df = get_upcoming_card(up_date, up_venue, up_race)
             if up_df.empty:
-                st.warning("HKJC did not return static HTML for tomorrow's card yet. Check a runner's last start date in the 'Past Sectionals' tab!")
+                st.warning("HKJC did not return static HTML for tomorrow's card yet. Check a runner's last start date in 'Past Sectionals'!")
             else:
                 st.subheader(f"{up_venue} Race {up_race} ({up_date}) – Ranked Runners")
                 st.dataframe(up_df, use_container_width=True, hide_index=True)
