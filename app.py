@@ -37,8 +37,8 @@ def score_hkjc_df(df: pd.DataFrame) -> pd.DataFrame:
 @st.cache_data(ttl=3600)
 def scrape_hkjc_race(race_date: str, venue: str, race_no: int) -> pd.DataFrame:
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36", "Accept-Language": "en-US,en;q=0.9"}
-    p_en = "/".join(["https://hkjc.com", "en-us", "local", "information"])
-    p_old = "/".join(["https://hkjc.com", "racing", "information", "English", "Racing"])
+    p_en = "https://hkjc.com"
+    p_old = "https://hkjc.com"
     df = pd.DataFrame()
     for url in [f"{p_en}/displaysectionaltime?racedate={race_date}&RaceNo={race_no}", f"{p_old}/DisplaySectionalTime.aspx?RaceDate={race_date}&Racecourse={venue}&RaceNo={race_no}"]:
         try:
@@ -81,8 +81,8 @@ def get_upcoming_card(race_date: str, venue: str, race_no: int) -> pd.DataFrame:
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36", "Accept-Language": "en-US,en;q=0.9"}
     parts = race_date.split("/")
     ymd = f"{parts[2]}/{parts[1]}/{parts[0]}" if len(parts) == 3 else race_date
-    p_en = "/".join(["https://hkjc.com", "en-us", "local", "information"])
-    p_old = "/".join(["https://hkjc.com", "racing", "information", "English", "Racing"])
+    p_en = "https://hkjc.com"
+    p_old = "https://hkjc.com"
     for url in [f"{p_en}/racecard?racedate={ymd}&Racecourse={venue}&RaceNo={race_no}", f"{p_old}/RaceCard.aspx?RaceDate={ymd}&Racecourse={venue}&RaceNo={race_no}"]:
         try:
             resp = requests.get(url, headers=headers, timeout=15)
@@ -135,11 +135,17 @@ with tab1:
     up_race = c3.number_input("Race", min_value=1, max_value=11, value=1, key="up_race")
     if st.button("🔮 Auto-Fetch Racecard", type="primary", use_container_width=True):
         up_df = get_upcoming_card(up_date, up_venue, up_race)
-        st.dataframe(up_df, use_container_width=True, hide_index=True) if not up_df.empty else st.warning("No static HTML returned. Paste the HKJC Racecard text below:")
+        if not up_df.empty:
+            st.dataframe(up_df, use_container_width=True, hide_index=True)
+        else:
+            st.warning("No static HTML returned. Paste the HKJC Racecard text below:")
     card_paste = st.text_area("Or Paste HKJC Racecard here:", height=120, key="card_paste")
     if st.button("⚡ Rank Pasted Card", use_container_width=True):
         p_df = parse_pasted_card(card_paste)
-        st.dataframe(p_df, use_container_width=True, hide_index=True) if not p_df.empty else st.warning("No racecard rows detected.")
+        if not p_df.empty:
+            st.dataframe(p_df, use_container_width=True, hide_index=True)
+        else:
+            st.warning("No racecard rows detected.")
 
 with tab2:
     col1, col2, col3 = st.columns([2, 1, 1])
@@ -148,10 +154,17 @@ with tab2:
     race_number = col3.number_input("Race", min_value=1, max_value=11, value=1, key="sec_race")
     if st.button("🚀 Pull Sectional Data", type="primary", use_container_width=True):
         result_df = scrape_hkjc_race(date_input, venue_input, race_number)
-        st.dataframe(result_df, use_container_width=True, hide_index=True) if not result_df.empty else st.warning("No sectional data found for that date/race.")
+        if not result_df.empty:
+            st.dataframe(result_df, use_container_width=True, hide_index=True)
+        else:
+            st.warning("No sectional data found for that date/race.")
 
 with tab3:
     hk_paste = st.text_area("Paste HKJC Sectional Table here:", height=160)
     if st.button("⚡ Analyze Pasted Sectionals", type="primary", use_container_width=True):
         df_pasted = parse_pasted_hkjc(hk_paste)
-        st.dataframe(df_pasted, use_container_width=True, hide_index=True) if not df_pasted.empty else st.warning("No sectional rows detected.")
+        if not df_pasted.empty:
+            st.dataframe(df_pasted, use_container_width=True, hide_index=True)
+        else:
+            st.warning("No sectional rows detected.")
+
