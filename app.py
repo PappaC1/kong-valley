@@ -31,14 +31,15 @@ def score_hkjc_df(df: pd.DataFrame) -> pd.DataFrame:
         return df
     df["400m_Diff"] = (df["Last_400m"].mean() - df["Last_400m"]).round(2)
     df["200m_Diff"] = (df["Last_200m"].mean() - df["Last_200m"]).round(2)
-    df["Strong_Finish_Score"] = ((df["400m_Diff"] * 1.5) + (df["200m_Diff"] * 2.0) - (df.get("Lengths_Behind", 0) * 0.15)).round(2)
-    return df.sort_values(by="Strong_Finish_Score", ascending=False)
+    df["Score"] = ((df["400m_Diff"] * 1.5) + (df["200m_Diff"] * 2.0) - (df.get("Lengths_Behind", 0) * 0.15)).round(2)
+    cols = ["No", "Horse", "Score", "Pos", "Last_400m", "Last_200m"] + (["Lengths_Behind"] if "Lengths_Behind" in df.columns else [])
+    return df.sort_values(by="Score", ascending=False)[cols]
 
 @st.cache_data(ttl=3600)
 def scrape_hkjc_race(race_date: str, venue: str, race_no: int) -> pd.DataFrame:
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36", "Accept-Language": "en-US,en;q=0.9"}
-    p_en = "https://hkjc.com"
-    p_old = "https://hkjc.com"
+    p_en = "/".join(["https://hkjc.com", "en-us", "local", "information"])
+    p_old = "/".join(["https://hkjc.com", "racing", "information", "English", "Racing"])
     df = pd.DataFrame()
     for url in [f"{p_en}/displaysectionaltime?racedate={race_date}&RaceNo={race_no}", f"{p_old}/DisplaySectionalTime.aspx?RaceDate={race_date}&Racecourse={venue}&RaceNo={race_no}"]:
         try:
@@ -50,7 +51,7 @@ def scrape_hkjc_race(race_date: str, venue: str, race_no: int) -> pd.DataFrame:
                     if len(cols) >= 5 and re.match(r"^\d{1,2}$", cols[0]) and re.match(r"^\d{1,2}$", cols[1]):
                         splits = [float(re.findall(r"\b\d{2}\.\d{2}\b", c)[-1]) for c in cols[3:-1] if re.findall(r"\b\d{2}\.\d{2}\b", c)]
                         if len(splits) >= 2:
-                            rows.append({"Pos": cols[0], "No": cols[1], "Horse": re.sub(r"\s*\([A-Z0-9]+\)", "", cols[2]).strip(), "Last_400m": round(splits[-2] + splits[-1], 2), "Last_200m": splits[-1], "Final_Time": cols[-1]})
+                            rows.append({"Pos": cols[0], "No": cols[1], "Horse": re.sub(r"\s*\([A-Z0-9]+\)", "", cols[2]).strip(), "Last_400m": round(splits[-2] + splits[-1], 2), "Last_200m": splits[-1]})
                 if rows:
                     df = pd.DataFrame(rows)
                     break
@@ -73,16 +74,16 @@ def scrape_hkjc_race(race_date: str, venue: str, race_no: int) -> pd.DataFrame:
 def score_card_df(df: pd.DataFrame) -> pd.DataFrame:
     if df.empty:
         return df
-    df["Momentum_Score"] = (15.0 - (df["Last_Pos"].clip(upper=12) * 1.1) + df["Last_6_Runs"].apply(lambda x: x.count("1") * 3.0 + x.count("2") * 1.8 + x.count("3") * 1.0)).round(2)
-    return df.sort_values(by="Momentum_Score", ascending=False)
+    df["Score"] = (15.0 - (df["Last_Pos"].clip(upper=12) * 1.1) + df["Last_6_Runs"].apply(lambda x: x.count("1") * 3.0 + x.count("2") * 1.8 + x.count("3") * 1.0)).round(2)
+    return df.sort_values(by="Score", ascending=False)[["No", "Horse", "Score", "Last_6_Runs"]]
 
 @st.cache_data(ttl=1800)
 def get_upcoming_card(race_date: str, venue: str, race_no: int) -> pd.DataFrame:
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36", "Accept-Language": "en-US,en;q=0.9"}
     parts = race_date.split("/")
     ymd = f"{parts[2]}/{parts[1]}/{parts[0]}" if len(parts) == 3 else race_date
-    p_en = "https://hkjc.com"
-    p_old = "https://hkjc.com"
+    p_en = "/".join(["https://hkjc.com", "en-us", "local", "information"])
+    p_old = "/".join(["https://hkjc.com", "racing", "information", "English", "Racing"])
     for url in [f"{p_en}/racecard?racedate={ymd}&Racecourse={venue}&RaceNo={race_no}", f"{p_old}/RaceCard.aspx?RaceDate={ymd}&Racecourse={venue}&RaceNo={race_no}"]:
         try:
             resp = requests.get(url, headers=headers, timeout=15)
@@ -121,9 +122,8 @@ def parse_pasted_hkjc(raw_text: str) -> pd.DataFrame:
         m = re.match(r"^(\d{1,2})\s+(\d{1,2})\s+([A-Z][A-Z\s\'\-]+?)\s*\([A-Z0-9]+\)\s+(.+)$", line.strip())
         if m:
             splits = [float(x) for x in re.findall(r"\b\d{2}\.\d{2}\b", m.group(4))]
-            time_m = re.search(r"\b\d:\d{2}\.\d{2}\b", m.group(4))
             if len(splits) >= 2:
-                rows.append({"Pos": m.group(1), "No": m.group(2), "Horse": m.group(3).strip(), "Last_400m": round(splits[-2] + splits[-1], 2), "Last_200m": splits[-1], "Final_Time": time_m.group(0) if time_m else ""})
+                rows.append({"Pos": m.group(1), "No": m.group(2), "Horse": m.group(3).strip(), "Last_400m": round(splits[-2] + splits[-1], 2), "Last_200m": splits[-1]})
     return score_hkjc_df(pd.DataFrame(rows))
 
 tab1, tab2, tab3 = st.tabs(["🔮 Upcoming Card", "📊 Past Sectionals", "📋 Paste Sectionals"])
@@ -138,7 +138,7 @@ with tab1:
         if not up_df.empty:
             st.dataframe(up_df, use_container_width=True, hide_index=True)
         else:
-            st.warning("No static HTML returned. Paste the HKJC Racecard text below:")
+            st.warning("HKJC blocked direct scrape. Use 'Rank Pasted Card' below:")
     card_paste = st.text_area("Or Paste HKJC Racecard here:", height=120, key="card_paste")
     if st.button("⚡ Rank Pasted Card", use_container_width=True):
         p_df = parse_pasted_card(card_paste)
