@@ -158,6 +158,16 @@ def parse_pasted_hkjc(raw_text: str) -> pd.DataFrame:
                 rows.append({"Pos": m.group(1), "No": m.group(2), "Horse": m.group(3).strip(), "Last_400m": round(splits[-2] + splits[-1], 2), "Last_200m": splits[-1], "Final_Time": time_m.group(0) if time_m else ""})
     return score_hkjc_df(pd.DataFrame(rows))
 
+def render_paste_tab():
+    hk_paste = st.text_area("Paste HKJC Sectional Table here:", height=180)
+    clicked = st.button("⚡ Analyze Pasted Sectionals", type="primary", use_container_width=True)
+    if clicked:
+        df_pasted = parse_pasted_hkjc(hk_paste)
+        if df_pasted.empty:
+            st.warning("No sectional rows detected.")
+        else:
+            st.dataframe(df_pasted, use_container_width=True, hide_index=True)
+
 tab1, tab2, tab3 = st.tabs(["🔮 Upcoming Card", "📊 Past Sectionals", "📋 Paste Sectionals"])
 
 with tab1:
@@ -191,13 +201,3 @@ with tab2:
     with col3:
         race_number = st.number_input("Race", min_value=1, max_value=11, value=1, key="sec_race")
     if st.button("🚀 Pull Sectional Data", type="primary", use_container_width=True):
-        result_df = scrape_hkjc_race(date_input, venue_input, race_number)
-        if result_df.empty:
-            st.warning("No sectional data found for that date/race.")
-        else:
-            st.dataframe(result_df, use_container_width=True, hide_index=True)
-
-with tab3:
-    hk_paste = st.text_area("Paste HKJC Sectional Table here:", height=180)
-    if st.button("⚡ Analyze Pasted Sectionals", type="primary", use_container_width=True):
-
