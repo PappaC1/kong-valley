@@ -174,7 +174,6 @@ with tab1:
             st.warning("HKJC did not return static HTML for this card. Paste the HKJC Racecard text below instead:")
         else:
             st.dataframe(up_df, use_container_width=True, hide_index=True)
-
     card_paste = st.text_area("Or Paste HKJC Racecard here:", height=130, key="card_paste")
     if st.button("⚡ Rank Pasted Card", use_container_width=True):
         p_df = parse_pasted_card(card_paste)
@@ -201,3 +200,4 @@ with tab2:
 with tab3:
     hk_paste = st.text_area("Paste HKJC Sectional Table here:", height=180)
     if st.button("⚡ Analyze Pasted Sectionals", type="primary", use_container_width=True):
+
