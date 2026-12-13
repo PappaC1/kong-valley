@@ -80,18 +80,34 @@ def parse_single_racecard(chunk: str) -> pd.DataFrame:
 
 def parse_single_sectionals(chunk: str, sec_race_num: int = 1) -> pd.DataFrame:
     clean_text = chunk.split("Play Responsibly")[0]
-    entry_pattern = re.compile(
-        r"(?ms)^\s*(\d{1,2})\s+(\d{1,2})\s+([A-Z0-9'’\-\s]+?)\s*\(([A-Z]\d{3})\)(.*?)(^\s*\d:\d{2}\.\d{2})\s*$"
+    if "Finishing Order" in clean_text:
+        clean_text = clean_text.split("Finishing Order", 1)[1]
+
+    # Match each runner header: FinPos + HorseNo + HORSE NAME (BRAND_CODE)
+    header_re = re.compile(
+        r"(?:^|\n)\s*(\d{1,2})\s+(\d{1,2})\s+([A-Z0-9'’\-\s]+?)\s*\(([A-Z]\d{3})\)"
     )
+    matches = list(header_re.finditer(clean_text))
 
     rows = []
-    for m in entry_pattern.finditer(clean_text):
+    for idx, m in enumerate(matches):
         fin_pos = int(m.group(1))
-        body = m.group(5)
-        nums = [float(x) for x in re.findall(r"\b\d{2}\.\d{2}\b", body)]
+        horse_no = int(m.group(2))
+        horse = re.sub(r"\s+", " ", m.group(3)).strip().upper()
+        brand_code = m.group(4).strip()
+
+        start = m.end()
+        end = matches[idx + 1].start() if idx + 1 < len(matches) else len(clean_text)
+        body = clean_text[start:end]
+
+        time_match = re.search(r"\b(\d:\d{2}\.\d{2})\b", body)
+        finish_time = time_match.group(1) if time_match else ""
+        body_no_total = body[:time_match.start()] if time_match else body
+
+        nums = [float(x) for x in re.findall(r"\b\d{2}\.\d{2}\b", body_no_total)]
 
         pos_tokens = []
-        for line in body.splitlines():
+        for line in body_no_total.splitlines():
             s = line.strip()
             if not s or "." in s:
                 continue
@@ -102,9 +118,9 @@ def parse_single_sectionals(chunk: str, sec_race_num: int = 1) -> pd.DataFrame:
         early_pos = pos_tokens[0] if pos_tokens else fin_pos
         rows.append({
             "Sec_Race": f"R{sec_race_num}",
-            "No": int(m.group(2)),
-            "Horse": re.sub(r"\s+", " ", m.group(3)).strip().upper(),
-            "Code": m.group(4).strip(),
+            "No": horse_no,
+            "Horse": horse,
+            "Code": brand_code,
             "Last_Fin": fin_pos,
             "Early_Pos": early_pos,
             "Pos_Gained": early_pos - fin_pos,
@@ -112,7 +128,7 @@ def parse_single_sectionals(chunk: str, sec_race_num: int = 1) -> pd.DataFrame:
             "Final_400m": nums[-3] if len(nums) >= 3 else None,
             "Sub_200m": nums[-2] if len(nums) >= 2 else None,
             "Final_200m": nums[-1] if len(nums) >= 1 else None,
-            "Finish_Time": m.group(6).strip(),
+            "Finish_Time": finish_time,
         })
     return pd.DataFrame(rows)
 
@@ -191,3 +207,4 @@ def compute_scores(df_card: pd.DataFrame, df_sec_pool: pd.DataFrame, weights: di
 
     df["Alert"] = df.apply(make_badge, axis=1)
     return df.sort_values("Power_Score", ascending=False).reset_index(drop=True)
+
