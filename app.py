@@ -23,30 +23,45 @@ tab_card, tab_sec = st.tabs(["1. Paste Race Card(s)", "2. Paste Sectional(s)"])
 with tab_card:
     raw_card = st.text_area(
         "Paste raw text from one or multiple HKJC Race Card pages",
-        height=240,
+        height=220,
         placeholder="Paste Race 1, Race 2, ... or 'All Races' text from HKJC Race Card here..."
     )
 
 with tab_sec:
     raw_sec = st.text_area(
         "Paste raw text from one or multiple HKJC Sectional Time pages",
-        height=240,
+        height=220,
         placeholder="Paste Race 1, Race 2, ... or 'All Races' text from HKJC Sectional Time & Position here..."
     )
 
 
-def split_by_race(text: str, mode: str) -> dict[int, tuple[str, str]]:
-    """Splits pasted multi-race text into {race_num: (race_title, chunk_text)}."""
+def split_card_races(text: str) -> dict[int, tuple[str, str]]:
+    """Splits pasted Race Card text into {race_num: (race_title, chunk_text)}."""
     if not text.strip():
         return {}
 
-    if mode == "card":
-        # Matches "Race 1 - GOLDEN SIXTY HANDICAP"
-        header_re = re.compile(r"(?m)^(Race\s*(\d{1,2})\s*-\s*[^\n]+)$", re.IGNORECASE)
-    else:
-        # Matches standalone "Race 1" header on Sectional page
-        header_re = re.compile(r"(?m)^\s*(Race\s*(\d{1,2}))\s*$", re.IGNORECASE)
+    header_re = re.compile(r"(?m)^(Race\s*(\d{1,2})\s*-\s*[^\n]+)$", re.IGNORECASE)
+    matches = list(header_re.finditer(text))
+    if not matches:
+        return {1: ("Race 1", text)}
 
+    chunks: dict[int, tuple[str, str]] = {}
+    for idx, m in enumerate(matches):
+        full_title = m.group(1).strip()
+        race_num = int(m.group(2))
+        start = m.start()
+        end = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
+        chunks[race_num] = (full_title, text[start:end])
+
+    return chunks
+
+
+def split_sec_races(text: str) -> dict[int, tuple[str, str]]:
+    """Splits pasted Sectional text into {race_num: (race_title, chunk_text)}."""
+    if not text.strip():
+        return {}
+
+    header_re = re.compile(r"(?m)^\s*(Race\s*(\d{1,2}))\s*$", re.IGNORECASE)
     matches = list(header_re.finditer(text))
     if not matches:
         return {1: ("Race 1", text)}
@@ -59,11 +74,9 @@ def split_by_race(text: str, mode: str) -> dict[int, tuple[str, str]]:
         end = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
         chunk = text[start:end]
 
-        # If sectional page has class/name on the line right after "Race X", append it to title
-        if mode == "sec":
-            lines = [ln.strip() for ln in chunk.splitlines() if ln.strip()]
-            if len(lines) > 1 and not lines[1].startswith("Race Time"):
-                full_title = f"{full_title} - {lines[1]}"
+        lines = [ln.strip() for ln in chunk.splitlines() if ln.strip()]
+        if len(lines) > 1 and not lines[1].startswith("Race Time"):
+            full_title = f"{full_title} - {lines[1]}"
 
         chunks[race_num] = (full_title, chunk)
 
@@ -94,7 +107,7 @@ def parse_single_racecard(chunk: str) -> pd.DataFrame:
     for m in pattern.finditer(main_block):
         no = int(m.group(1))
         last6 = m.group(2).strip()
-        horse = re.sub(r"\s+", " ", m.group(3)).strip()
+        horse = re.sub(r"\s+", " ", m.group(3)).strip().upper()
         wt = int(m.group(4))
         jockey = re.sub(r"\s+", " ", m.group(5)).strip()
         draw = int(m.group(6))
@@ -120,7 +133,7 @@ def parse_single_racecard(chunk: str) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def parse_single_sectionals(chunk: str) -> pd.DataFrame:
+def parse_single_sectionals(chunk: str, sec_race_num: int = 1) -> pd.DataFrame:
     clean_text = chunk.split("Play Responsibly")[0]
 
     entry_pattern = re.compile(
@@ -131,7 +144,7 @@ def parse_single_sectionals(chunk: str) -> pd.DataFrame:
     for m in entry_pattern.finditer(clean_text):
         fin_pos = int(m.group(1))
         horse_no = int(m.group(2))
-        horse = re.sub(r"\s+", " ", m.group(3)).strip()
+        horse = re.sub(r"\s+", " ", m.group(3)).strip().upper()
         brand_code = m.group(4).strip()
         body = m.group(5)
         finish_time = m.group(6).strip()
@@ -155,6 +168,7 @@ def parse_single_sectionals(chunk: str) -> pd.DataFrame:
         pos_gained = early_pos - fin_pos
 
         rows.append({
+            "Sec_Race": f"R{sec_race_num}",
             "No": horse_no,
             "Horse": horse,
             "Code": brand_code,
@@ -171,13 +185,14 @@ def parse_single_sectionals(chunk: str) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def compute_scores(df_card: pd.DataFrame, df_sec: pd.DataFrame) -> pd.DataFrame:
-    if not df_card.empty and not df_sec.empty:
-        df = pd.merge(df_card, df_sec.drop(columns=["No"], errors="ignore"), on="Horse", how="outer")
+def compute_scores(df_card: pd.DataFrame, df_sec_pool: pd.DataFrame) -> pd.DataFrame:
+    if not df_card.empty and not df_sec_pool.empty:
+        sec_lookup = df_sec_pool.drop(columns=["No"], errors="ignore").drop_duplicates(subset=["Horse"], keep="last")
+        df = pd.merge(df_card, sec_lookup, on="Horse", how="left")
     elif not df_card.empty:
         df = df_card.copy()
     else:
-        df = df_sec.copy()
+        df = df_sec_pool.copy()
 
     # 1. Strong Finish Index (Final 400m + Final 200m kick)
     if "Final_400m" in df.columns and df["Final_400m"].notna().any():
@@ -248,33 +263,21 @@ def compute_scores(df_card: pd.DataFrame, df_sec: pd.DataFrame) -> pd.DataFrame:
         badges = []
         if row.get("Strong_Finish_Idx", 0) >= 92:
             badges.append("🔥 Elite Closer")
-        if row.get("Pos_Gained", 0) >= 5:
+        if pd.notna(row.get("Pos_Gained")) and row["Pos_Gained"] >= 5:
             badges.append(f"🚀 +{int(row['Pos_Gained'])} Pos")
         if pd.notna(row.get("Last_Fin")) and row["Last_Fin"] >= 5 and row.get("Strong_Finish_Idx", 0) >= 90:
             badges.append("💎 Unlucky / Eye-Catcher")
         return " | ".join(badges) if badges else "-"
 
     df["Alert"] = df.apply(make_badge, axis=1)
-    return df.sort_values("Power_Score", ascending=False)
+    return df.sort_values("Power_Score", ascending=False).reset_index(drop=True)
 
 
 # --- Execute Multi-Race Batch Processing ---
-card_races = split_by_race(raw_card, mode="card")
-sec_races = split_by_race(raw_sec, mode="sec")
-all_race_nums = sorted(set(card_races.keys()) | set(sec_races.keys()))
+card_races = split_card_races(raw_card)
+sec_races = split_sec_races(raw_sec)
 
-if not all_race_nums:
-    st.info("Paste single or multi-race HKJC **Race Card** text in Tab 1 and/or **Sectional Time** text in Tab 2.")
-else:
-    st.success(f"Detected {len(all_race_nums)} Race(s): {', '.join(f'R{n}' for n in all_race_nums)}")
-
-    summary_rows = []
-    race_results = {}
-
-    for r_num in all_race_nums:
-        card_title, card_chunk = card_races.get(r_num, (f"Race {r_num}", ""))
-        sec_title, sec_chunk = sec_races.get(r_num, (f"Race {r_num}", ""))
-
-        display_title = card_title if card_chunk else sec_title
-        df_c = parse_single_racecard(card_chunk) if card_chunk else pd.DataFrame()
-
+# Build a master lookup table of all pasted sectionals across all races
+sec_dfs = []
+for s_num in sorted(sec_races.keys()):
+    _, s_chunk = sec_races[s_num]
