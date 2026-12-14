@@ -123,6 +123,7 @@ def score_runners(df_c: pd.DataFrame, df_sp: pd.DataFrame, tc: str = "", td=None
     df["Power_Score"] = ((df["Strong_Finish_Idx"] * weights["close"] + df["Closing_Gain_Idx"] * weights["gain"] + df["Form_Idx"] * weights["form"] + df["Draw_Wt_Idx"] * weights["draw"]) / max(sum(weights.values()), 0.01)).round(2)
     df["Alert"] = [" | ".join(filter(None, ["🔥 Elite Closer" if r.get("Strong_Finish_Idx", 0) >= 88 else "", f"🚀 +{r['Pos_Gained']:.1f} Pos" if pd.notna(r.get("Pos_Gained")) and r["Pos_Gained"] >= 4.0 else "", "💎 Eye-Catcher" if pd.notna(r.get("Last_Fin")) and r["Last_Fin"] >= 5 and r.get("Strong_Finish_Idx", 0) >= 85 else "", "🎯 C&D+Surf" if (not tc or r.get("Last_Course") == tc) and (not ts or r.get("Last_Surface") == ts) and td and pd.notna(r.get("Last_Dist")) and abs(r["Last_Dist"] - td) <= 200 else (f"⚠️ {r['Last_Surface']}->{ts}" if r.get("Surf_Match") is False and r.get("Last_Surface") else "")])) or "-" for _, r in df.iterrows()]
     return df.sort_values("Power_Score", ascending=False).reset_index(drop=True)
+run_btn = st.button("🚀 Analyze & Generate Final Picks", type="primary", use_container_width=True)
 
 if run_btn or raw_card.strip() or raw_sec.strip():
     cards = split_cards(raw_card)
