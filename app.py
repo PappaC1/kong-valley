@@ -127,13 +127,7 @@ def score_runners(df_c: pd.DataFrame, df_sp: pd.DataFrame, tc: str = "", td=None
     return df.sort_values("Power_Score", ascending=False).reset_index(drop=True)
 
 cards = split_cards(raw_card)
-df_sec, m_cnt = parse_sectionals(raw_sec)
-if not cards and df_sec.empty:
-    st.info("Paste Race Card(s) in Tab 1 and/or Sectional Meeting(s) in Tab 2.")
-else:
-if not cards and df_sec.empty:
-    st.info("Paste Race Card(s) in Tab 1 and/or Sectional Meeting(s) in Tab 2.")
-else:
+
     t_cnt = int((df_sec["Surface"] == "Turf").sum()) if not df_sec.empty else 0
     a_cnt = int((df_sec["Surface"] == "AWT").sum()) if not df_sec.empty else 0
     st.success(f"Cards: {len(cards)} | Meetings: {m_cnt} | Runs: {len(df_sec)} (Turf: {t_cnt}, AWT: {a_cnt})")
