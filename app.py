@@ -43,9 +43,33 @@ def split_cards(text: str) -> dict:
 def parse_card(chunk: str) -> tuple:
     course, dist, surf = _meta(chunk[:500])
     blk = chunk.split("Stand-by Starter")[0].split("MY Race Card LIST")[-1]
-    pat = re.compile(r"(?m)^\s*(\d{1,2})\s+([0-9/\-]+)\s+([A-Z0-9'’\-\s]+?)\s+(\d{3})\s+([A-Za-z\.\-\s]+?)\s+(\d{1,2})\s+([A-Za-z\.\-\s]+?)\s+(\d{2,3})\s+([+\-]?\d+|\-)\s+(\d{3,4})\s+([+*\d\s]+?)\s+([A-Za-z0-9/\-\+]*)\s*$")
-    rows = [{"No": int(m.group(1)), "Last6": m.group(2).strip(), "Horse": re.sub(r"\s+", " ", m.group(3)).strip().upper(), "Wt": int(m.group(4)), "Jockey": re.sub(r"\s+", " ", m.group(5)).strip(), "Draw": int(m.group(6)), "Trainer": re.sub(r"\s+", " ", m.group(7)).strip(), "Rtg": int(m.group(8)), "Rtg_Diff": 0 if m.group(9).strip() == "-" else int(m.group(9).strip())} for m in pat.finditer(blk)]
+    pat = re.compile(
+        r"(?:^|\n)[ \t]*(\d{1,2})\s+"
+        r"([0-9/\-]+)\s+"
+        r"([A-Z0-9'’\-\s]+?)\s+"
+        r"(\d{3})\s+"
+        r"([A-Za-z\.\-\(\)\d ]+?)\s+"
+        r"(\d{1,2})\s+"
+        r"([A-Za-z\.\- ]+?)\s+"
+        r"(\d{2,3})\s+"
+        r"([+\-]?\d+|\-)\b"
+    )
+    rows = []
+    for m in pat.finditer(blk):
+        rtg_d = m.group(9).strip()
+        rows.append({
+            "No": int(m.group(1)),
+            "Last6": m.group(2).strip(),
+            "Horse": re.sub(r"\s+", " ", m.group(3)).strip().upper(),
+            "Wt": int(m.group(4)),
+            "Jockey": re.sub(r"\s+", " ", m.group(5)).strip(),
+            "Draw": int(m.group(6)),
+            "Trainer": re.sub(r"\s+", " ", m.group(7)).strip(),
+            "Rtg": int(m.group(8)),
+            "Rtg_Diff": 0 if rtg_d == "-" else int(rtg_d),
+        })
     return pd.DataFrame(rows), course, dist, surf
+
 
 def _sec_chunk(chunk: str, m_date: str, course: str, r_num: int) -> pd.DataFrame:
     _, dist, surf = _meta(chunk[:350])
