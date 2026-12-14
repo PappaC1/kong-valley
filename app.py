@@ -50,7 +50,7 @@ def parse_card(chunk: str) -> tuple:
 def _sec_chunk(chunk: str, m_date: str, course: str, r_num: int) -> pd.DataFrame:
     _, dist, surf = _meta(chunk[:350])
     txt = chunk.split("Play Responsibly")[0].split("Finishing Order")[-1]
-    ms = list(re.finditer(r"(?:^|\n)\s*(\d{1,2})\s+(\d{1,2})\s+([A-Z0-9'’\-\s]+?)\s*\(([A-Z]\d{3})\)", txt))
+    ms = list(re.finditer(r"(?:^|\n)[ \t]*(\d{1,2})[ \t]+(\d{1,2})[ \t]+([A-Z0-9'’\- ]+?)[ \t]*\(([A-Z]\d{3})\)", txt))
     rows = []
     for i, m in enumerate(ms):
         fin = int(m.group(1))
@@ -70,7 +70,7 @@ def _sec_chunk(chunk: str, m_date: str, course: str, r_num: int) -> pd.DataFrame
 def parse_sectionals(text: str) -> tuple:
     if not text.strip():
         return pd.DataFrame(), 0
-    ms = list(re.finditer(r"(?m)(?:Meeting Date\s*:\s*(\d{2}/\d{2}/\d{4})([^\n]*)|^\s*Race\s*(\d{1,2})\s*$)", text, re.I))
+    ms = list(re.finditer(r"(?m)(?:Meeting Date[ \t]*:[ \t]*(\d{2}/\d{2}/\d{4})([^\n]*)|^[ \t]*Race[ \t]*(\d{1,2})[ \t]*$)", text, re.I))
     if not ms:
         df_s = _sec_chunk(text, "Unknown", "", 1)
         return df_s, (1 if not df_s.empty else 0)
@@ -87,7 +87,6 @@ def parse_sectionals(text: str) -> tuple:
         if not part.empty:
             dfs.append(part)
     return (pd.concat(dfs, ignore_index=True), max(len(seen), 1)) if dfs else (pd.DataFrame(), 0)
-
 def score_runners(df_c: pd.DataFrame, df_sp: pd.DataFrame, tc: str = "", td=None, ts: str = "") -> pd.DataFrame:
     agg = []
     if not df_sp.empty:
@@ -122,16 +121,37 @@ def score_runners(df_c: pd.DataFrame, df_sp: pd.DataFrame, tc: str = "", td=None
     w_sc = (128.0 - df["Wt"].fillna(126)) * 0.8 if "Wt" in df.columns and df["Wt"].notna().any() else 0.0
     df["Draw_Wt_Idx"] = (d_sc + w_sc).clip(20, 100).round(1)
     df["Power_Score"] = ((df["Strong_Finish_Idx"] * weights["close"] + df["Closing_Gain_Idx"] * weights["gain"] + df["Form_Idx"] * weights["form"] + df["Draw_Wt_Idx"] * weights["draw"]) / max(sum(weights.values()), 0.01)).round(2)
-
     df["Alert"] = [" | ".join(filter(None, ["🔥 Elite Closer" if r.get("Strong_Finish_Idx", 0) >= 88 else "", f"🚀 +{r['Pos_Gained']:.1f} Pos" if pd.notna(r.get("Pos_Gained")) and r["Pos_Gained"] >= 4.0 else "", "💎 Eye-Catcher" if pd.notna(r.get("Last_Fin")) and r["Last_Fin"] >= 5 and r.get("Strong_Finish_Idx", 0) >= 85 else "", "🎯 C&D+Surf" if (not tc or r.get("Last_Course") == tc) and (not ts or r.get("Last_Surface") == ts) and td and pd.notna(r.get("Last_Dist")) and abs(r["Last_Dist"] - td) <= 200 else (f"⚠️ {r['Last_Surface']}->{ts}" if r.get("Surf_Match") is False and r.get("Last_Surface") else "")])) or "-" for _, r in df.iterrows()]
     return df.sort_values("Power_Score", ascending=False).reset_index(drop=True)
 
-cards = split_cards(raw_card)
-df_sec, m_cnt = parse_sectionals(raw_sec)
-cards = split_cards(raw_card)
-df_sec, m_cnt = parse_sectionals(raw_sec)
-if not cards and df_sec.empty:
-    st.info("Paste Race Card(s) in Tab 1 and/or Sectional Meeting(s) in Tab 2.")
-else:
-    t_cnt = int((df_sec["Surface"] == "Turf").sum()) if not df_sec.empty else 0
-
+if run_btn or raw_card.strip() or raw_sec.strip():
+    cards = split_cards(raw_card)
+    df_sec, m_cnt = parse_sectionals(raw_sec)
+    if not cards and df_sec.empty:
+        st.warning("No races detected yet. Paste your Race Card(s) in Tab 1 and/or Sectionals in Tab 2, then tap Analyze.")
+    else:
+        t_cnt = int((df_sec["Surface"] == "Turf").sum()) if not df_sec.empty else 0
+        a_cnt = int((df_sec["Surface"] == "AWT").sum()) if not df_sec.empty else 0
+        st.success(f"Cards: {len(cards)} | Meetings: {m_cnt} | Runs: {len(df_sec)} (Turf: {t_cnt}, AWT: {a_cnt})")
+        results, summary = {}, []
+        if cards:
+            for rn, (ct, ch) in sorted(cards.items()):
+                dfc, cc, cd, cs = parse_card(ch)
+                if not dfc.empty: results[rn] = (f"{ct} [{cc} {cd}m {cs}]", score_runners(dfc, df_sec, cc, cd, cs))
+        else:
+            for i, sl in enumerate(["Turf", "AWT"], 1):
+                sub = df_sec[df_sec["Surface"] == sl]
+                if not sub.empty: results[i] = (f"{sl} Sectional Leaderboard ({len(sub)} runs)", score_runners(pd.DataFrame(), sub, ts=sl))
+        for rn, (ttl, rnk) in results.items():
+            if rnk.empty: continue
+            for idx, r in rnk.iterrows():
+                if idx == 0 or r["Alert"] != "-": summary.append({"Race": f"R{rn}", "Tag": "🏆 #1 Pick" if idx == 0 else "⚡ Alert", "No": int(r["No"]) if pd.notna(r.get("No")) else None, "Horse": r["Horse"], "Last_Run": r.get("Last_Run", "-"), "Rel_400m": r.get("Rel_400m"), "Power_Score": r["Power_Score"], "Alert": r["Alert"]})
+        if summary:
+            st.subheader("Meeting Quick Sheet (R1–R9 Final Picks)")
+            dfs = pd.DataFrame(summary)
+            st.dataframe(dfs[dfs["Alert"] != "-"] if only_alerts else dfs, use_container_width=True)
+        for rn, (ttl, rnk) in results.items():
+            with st.expander(f"{ttl} ({len(rnk)} runners)", expanded=expand_all):
+                cols = st.columns(min(3, len(rnk)))
+                for i, (_, r) in enumerate(rnk.head(3).iterrows()): cols[i].metric(f"#{i+1}: {int(r['No']) if pd.notna(r.get('No')) else '?'}. {r['Horse']}", f"{r['Power_Score']} pts", f"Rel 400m: {r['Rel_400m']:+.2f}s" if pd.notna(r.get("Rel_400m")) else "N/A")
+                st.dataframe(rnk[[c for c in ["No", "Horse", "Draw", "Wt", "Jockey", "Last_Run", "Last_Fin", "Pos_Gained", "Rel_400m", "Avg_400m", "Strong_Finish_Idx", "Form_Idx", "Power_Score", "Alert"] if c in rnk.columns]], use_container_width=True)
