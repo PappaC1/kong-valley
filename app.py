@@ -127,34 +127,11 @@ def score_runners(df_c: pd.DataFrame, df_sp: pd.DataFrame, tc: str = "", td=None
     return df.sort_values("Power_Score", ascending=False).reset_index(drop=True)
 
 cards = split_cards(raw_card)
-
+df_sec, m_cnt = parse_sectionals(raw_sec)
+cards = split_cards(raw_card)
+df_sec, m_cnt = parse_sectionals(raw_sec)
+if not cards and df_sec.empty:
+    st.info("Paste Race Card(s) in Tab 1 and/or Sectional Meeting(s) in Tab 2.")
+else:
     t_cnt = int((df_sec["Surface"] == "Turf").sum()) if not df_sec.empty else 0
-    a_cnt = int((df_sec["Surface"] == "AWT").sum()) if not df_sec.empty else 0
-    st.success(f"Cards: {len(cards)} | Meetings: {m_cnt} | Runs: {len(df_sec)} (Turf: {t_cnt}, AWT: {a_cnt})")
-    results, summary = {}, []
-    if cards:
-        for rn, (ct, ch) in sorted(cards.items()):
-            dfc, cc, cd, cs = parse_card(ch)
-            if not dfc.empty:
-                results[rn] = (f"{ct} [{cc} {cd}m {cs}]", score_runners(dfc, df_sec, cc, cd, cs))
-    else:
-        for i, sl in enumerate(["Turf", "AWT"], 1):
-            sub = df_sec[df_sec["Surface"] == sl]
-            if not sub.empty:
-                results[i] = (f"{sl} Sectional Leaderboard ({len(sub)} runs)", score_runners(pd.DataFrame(), sub, ts=sl))
-    for rn, (ttl, rnk) in results.items():
-        if rnk.empty:
-            continue
-        for idx, r in rnk.iterrows():
-            if idx == 0 or r["Alert"] != "-":
-                summary.append({"Race": f"R{rn}", "Tag": "🏆 #1 Pick" if idx == 0 else "⚡ Alert", "No": int(r["No"]) if pd.notna(r.get("No")) else None, "Horse": r["Horse"], "Last_Run": r.get("Last_Run", "-"), "Rel_400m": r.get("Rel_400m"), "Power_Score": r["Power_Score"], "Alert": r["Alert"]})
-    if summary:
-        st.subheader("Meeting Quick Sheet")
-        dfs = pd.DataFrame(summary)
-        st.dataframe(dfs[dfs["Alert"] != "-"] if only_alerts else dfs, use_container_width=True)
-    for rn, (ttl, rnk) in results.items():
-        with st.expander(f"{ttl} ({len(rnk)} runners)", expanded=expand_all):
-            cols = st.columns(min(3, len(rnk)))
-            for i, (_, r) in enumerate(rnk.head(3).iterrows()):
-                cols[i].metric(f"#{i+1}: {int(r['No']) if pd.notna(r.get('No')) else '?'}. {r['Horse']}", f"{r['Power_Score']} pts", f"Rel 400m: {r['Rel_400m']:+.2f}s" if pd.notna(r.get("Rel_400m")) else "N/A")
-            st.dataframe(rnk[[c for c in ["No", "Horse", "Draw", "Wt", "Jockey", "Last_Run", "Last_Fin", "Pos_Gained", "Rel_400m", "Avg_400m", "Strong_Finish_Idx", "Form_Idx", "Power_Score", "Alert"] if c in rnk.columns]], use_container_width=True)
+
